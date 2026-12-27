@@ -1,0 +1,82 @@
+== Physical Plan ==
+AdaptiveSparkPlan (14)
++- Sort (13)
+   +- Exchange (12)
+      +- Project (11)
+         +- ObjectHashAggregate (10)
+            +- Exchange (9)
+               +- ObjectHashAggregate (8)
+                  +- Project (7)
+                     +- Filter (6)
+                        +- Generate (5)
+                           +- Generate (4)
+                              +- Project (3)
+                                 +- Filter (2)
+                                    +- Scan parquet  (1)
+
+
+(1) Scan parquet 
+Output [2]: [salary_rub#10, skills#11]
+Batched: true
+Location: InMemoryFileIndex [file:/C:/Users/idleb/AppData/Local/HW6/iceberg_catalog/warehouse/silver/vacancies/data/published_month=2024-09/00000-0-16210b40-3ab2-41f2-b76b-096169a82309.parquet, ... 9 entries]
+ReadSchema: struct<salary_rub:double,skills:array<string>>
+
+(2) Filter
+Input [2]: [salary_rub#10, skills#11]
+Condition : ((size(array_sort(skills#11, lambdafunction(if ((isnull(lambda left#13) AND isnull(lambda right#14))) 0 else if (isnull(lambda left#13)) 1 else if (isnull(lambda right#14)) -1 else if ((lambda left#13 < lambda right#14)) -1 else if ((lambda left#13 > lambda right#14)) 1 else 0, lambda left#13, lambda right#14, false), false), false) > 0) AND isnotnull(array_sort(skills#11, lambdafunction(if ((isnull(lambda left#13) AND isnull(lambda right#14))) 0 else if (isnull(lambda left#13)) 1 else if (isnull(lambda right#14)) -1 else if ((lambda left#13 < lambda right#14)) -1 else if ((lambda left#13 > lambda right#14)) 1 else 0, lambda left#13, lambda right#14, false), false)))
+
+(3) Project
+Output [2]: [array_sort(skills#11, lambdafunction(if ((isnull(lambda left#13) AND isnull(lambda right#14))) 0 else if (isnull(lambda left#13)) 1 else if (isnull(lambda right#14)) -1 else if ((lambda left#13 < lambda right#14)) -1 else if ((lambda left#13 > lambda right#14)) 1 else 0, lambda left#13, lambda right#14, false), false) AS skills#12, salary_rub#10]
+Input [2]: [salary_rub#10, skills#11]
+
+(4) Generate
+Input [2]: [skills#12, salary_rub#10]
+Arguments: posexplode(skills#12), [skills#12, salary_rub#10], false, [i#16, skill1#17]
+
+(5) Generate
+Input [4]: [skills#12, salary_rub#10, i#16, skill1#17]
+Arguments: posexplode(skills#12), [salary_rub#10, i#16, skill1#17], false, [j#18, skill2#19]
+
+(6) Filter
+Input [5]: [salary_rub#10, i#16, skill1#17, j#18, skill2#19]
+Condition : (i#16 < j#18)
+
+(7) Project
+Output [2]: [concat_ws( + , skill1#17, skill2#19) AS stack#21, salary_rub#10]
+Input [5]: [salary_rub#10, i#16, skill1#17, j#18, skill2#19]
+
+(8) ObjectHashAggregate
+Input [2]: [stack#21, salary_rub#10]
+Keys [2]: [2 AS 2#32, stack#21]
+Functions [3]: [partial_count(1), partial_count(salary_rub#10), partial_percentile_approx(salary_rub#10, 0.5, 10000, 0, 0)]
+Aggregate Attributes [3]: [count#33L, count#34L, buf#35]
+Results [5]: [2#32, stack#21, count#36L, count#37L, buf#38]
+
+(9) Exchange
+Input [5]: [2#32, stack#21, count#36L, count#37L, buf#38]
+Arguments: hashpartitioning(2#32, stack#21, 8), ENSURE_REQUIREMENTS, [plan_id=39]
+
+(10) ObjectHashAggregate
+Input [5]: [2#32, stack#21, count#36L, count#37L, buf#38]
+Keys [2]: [2#32, stack#21]
+Functions [3]: [count(1), count(salary_rub#10), percentile_approx(salary_rub#10, 0.5, 10000, 0, 0)]
+Aggregate Attributes [3]: [count(1)#28L, count(salary_rub#10)#29L, percentile_approx(salary_rub#10, 0.5, 10000, 0, 0)#30]
+Results [4]: [stack#21, count(1)#28L AS vacancy_count#22L, count(salary_rub#10)#29L AS salary_count#23L, percentile_approx(salary_rub#10, 0.5, 10000, 0, 0)#30 AS median_candidate#24]
+
+(11) Project
+Output [5]: [2 AS stack_size#20, stack#21, vacancy_count#22L, salary_count#23L, CASE WHEN (salary_count#23L >= 10) THEN median_candidate#24 END AS median_salary#31]
+Input [4]: [stack#21, vacancy_count#22L, salary_count#23L, median_candidate#24]
+
+(12) Exchange
+Input [5]: [stack_size#20, stack#21, vacancy_count#22L, salary_count#23L, median_salary#31]
+Arguments: rangepartitioning(vacancy_count#22L DESC NULLS LAST, stack#21 ASC NULLS FIRST, 8), ENSURE_REQUIREMENTS, [plan_id=43]
+
+(13) Sort
+Input [5]: [stack_size#20, stack#21, vacancy_count#22L, salary_count#23L, median_salary#31]
+Arguments: [vacancy_count#22L DESC NULLS LAST, stack#21 ASC NULLS FIRST], true, 0
+
+(14) AdaptiveSparkPlan
+Output [5]: [stack_size#20, stack#21, vacancy_count#22L, salary_count#23L, median_salary#31]
+Arguments: isFinalPlan=false
+
+
